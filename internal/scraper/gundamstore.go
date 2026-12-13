@@ -16,10 +16,13 @@ const (
 	gundamStoreHost    = "https://gundam-store.com"
 	gundamStoreBaseURL = gundamStoreHost + "/collections/mg-master-grade"
 	// gundamStoreCountry makes the store price for a Dutch customer: Shopify
-	// then returns the VAT-inclusive price in DKK (the store's base currency)
-	// instead of the VAT-free US price in USD that a plain request gets.
+	// then returns the VAT-inclusive price in EUR (the Dutch market's local
+	// currency) instead of the VAT-free US price in USD that a plain request
+	// gets. The store used to answer NL in DKK (its base currency) and
+	// switched to EUR in Dec 2026 without any field in the JSON saying so, so
+	// recheck this if prices ever jump by a constant factor.
 	gundamStoreCountry  = "NL"
-	gundamStoreCurrency = "DKK"
+	gundamStoreCurrency = "EUR"
 	// Shopify's products.json endpoint caps out at 250 items per page.
 	gundamStorePageLimit = 250
 )

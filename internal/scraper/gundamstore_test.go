@@ -10,7 +10,7 @@ import (
 )
 
 // requireNL fails the test when a request doesn't ask for the Dutch market,
-// which is what makes the store return VAT-inclusive DKK prices.
+// which is what makes the store return VAT-inclusive EUR prices.
 func requireNL(t *testing.T, next http.Handler) http.Handler {
 	t.Helper()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +28,7 @@ func TestGundamStore_FetchAll(t *testing.T) {
 		switch r.URL.Query().Get("page") {
 		case "1":
 			w.Write([]byte(`{"products": [
-				{"id": 101, "title": "MG One", "handle": "mg-one", "variants": [{"available": true, "price": "696.94", "sku": "sku-101", "barcode": "ean-101"}]},
+				{"id": 101, "title": "MG One", "handle": "mg-one", "variants": [{"available": true, "price": "95.10", "sku": "sku-101", "barcode": "ean-101"}]},
 				{"id": 102, "title": "MG Two", "handle": "mg-two", "variants": [{"available": false, "price": "54.99"}]}
 			]}`))
 		default:
@@ -78,7 +78,7 @@ func TestGundamStore_FetchAll(t *testing.T) {
 	if !ok {
 		t.Fatal("missing set 101")
 	}
-	if one.Name != "MG One" || one.Grade != "MG" || one.PriceCents != 69694 || one.Currency != "DKK" {
+	if one.Name != "MG One" || one.Grade != "MG" || one.PriceCents != 9510 || one.Currency != "EUR" {
 		t.Errorf("set 101 = %+v, unexpected fields", one)
 	}
 	if one.Availability != AvailabilityInStock {
