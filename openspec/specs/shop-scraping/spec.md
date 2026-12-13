@@ -51,9 +51,9 @@ The system SHALL record for each kit listing a shop-stable external id, its URL,
 - **WHEN** GeeksHeaven reports a product price
 - **THEN** the recorded price is the VAT-inclusive price in EUR
 
-#### Scenario: Gundam Store prices are in Danish kroner
+#### Scenario: Gundam Store prices are in euros
 - **WHEN** a Gundam Store listing is scraped
-- **THEN** its currency is `DKK`, while GeeksHeaven, PlamoDX and Zeonmarket listings are `EUR`
+- **THEN** its currency is `EUR`, as for GeeksHeaven, PlamoDX and Zeonmarket listings
 
 #### Scenario: Barcodes per shop
 - **WHEN** listings are scraped from GeeksHeaven
@@ -180,8 +180,8 @@ For a shop whose listing omits barcodes but whose per-product page has them, the
 The system SHALL read Gundam Store listings, and look up their barcodes, as a customer in the Netherlands, so the recorded price is the one a Dutch buyer sees, with Dutch VAT included. It SHALL NOT add or remove VAT itself.
 
 #### Scenario: Price matches the store's Dutch page
-- **WHEN** the store's Dutch price for a kit is 696.94 DKK
-- **THEN** the recorded price is 69694 DKK cents
+- **WHEN** the store's Dutch price for a kit is 95.10 EUR
+- **THEN** the recorded price is 9510 EUR cents
 
 #### Scenario: Barcode lookup uses the same market
 - **WHEN** a barcode lookup is made for a Gundam Store listing
