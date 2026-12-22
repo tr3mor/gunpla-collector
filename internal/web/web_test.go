@@ -128,6 +128,8 @@ func TestFilterFromQuery(t *testing.T) {
 		"/api/search?show_out_of_stock=1":                              {ShowOutOfStock: true},
 		"/api/products?show_out_of_stock=TRUE&q=zaku":                  {ShowOutOfStock: true, Query: "zaku"},
 		"/api/products?show_out_of_stock=0":                            {},
+		"/api/search?show_removed=1":                                   {ShowRemoved: true},
+		"/api/products?show_removed=true&show_out_of_stock=1":          {ShowRemoved: true, ShowOutOfStock: true},
 	} {
 		get(t, s, path)
 		if fc.lastSeen != want {

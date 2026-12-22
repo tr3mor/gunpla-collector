@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -21,19 +23,24 @@ const (
 	plamodxPageLimit = 100
 )
 
-// plamodxGradeCategories maps the grade codes we track (see project
-// decision: MG/HG/RG/PG only, matching GeeksHeaven/Gundam Store) to this
-// store's WooCommerce category slugs. plamodx.nl is a general hobby store
+// plamodxCategories maps this store's WooCommerce category slugs to the
+// grade their kits get: the grade codes we track (MG/HG/RG/PG, matching
+// GeeksHeaven/Gundam Store), plus third-party kits with no grade. plamodx.nl is a general hobby store
 // with a separate "Decals" taxonomy branch that reuses the exact same
 // display names ("High Grade (HG)" etc. under decals/hg, decals/mg, ...),
 // so matching by category title alone (as GeeksHeaven does) would also
 // pull in decal sheets. These slugs — confirmed by hand against
 // /wp-json/wc/store/v1/products/categories — are the ones nested under the
 // "Gunpla" category (id 225), not the "Decals" one (id 234).
-var plamodxGradeCategories = []struct {
+var plamodxCategories = []struct {
 	slug  string
 	grade string
 }{
+	// Kits by other makers (SNAA, Motor Nuclear, ...), under "Model kits"
+	// rather than "Gunpla". Some names say "MG 1/100" or "PG 1/60" for the
+	// scale they copy, so no grade is guessed. Read first, so that a kit
+	// also filed under a grade category below gets that grade.
+	{"third-party", ""},
 	{"master-grade-mg", "MG"},
 	{"high-grade-hg", "HG"},
 	{"real-grade-rg", "RG"},
@@ -91,7 +98,7 @@ type wcStoreProduct struct {
 func (p *PlamoDX) FetchAll(ctx context.Context) ([]ScrapedSet, error) {
 	seen := map[string]ScrapedSet{}
 
-	for _, cat := range plamodxGradeCategories {
+	for _, cat := range plamodxCategories {
 		for page := 1; ; page++ {
 			pageURL := fmt.Sprintf("%s/wp-json/wc/store/v1/products?category=%s&per_page=%d&page=%d", p.host, cat.slug, plamodxPageLimit, page)
 			var products []wcStoreProduct
@@ -108,15 +115,15 @@ func (p *PlamoDX) FetchAll(ctx context.Context) ([]ScrapedSet, error) {
 					return nil, fmt.Errorf("parse price for product %d (%s): %w", prod.ID, prod.Name, err)
 				}
 				extID := strconv.FormatInt(prod.ID, 10)
-				inStock := prod.IsInStock
+				name, availability := plamodxAvailability(html.UnescapeString(prod.Name), prod.IsInStock)
 				set := ScrapedSet{
 					ExternalID:   extID,
 					URL:          prod.Permalink,
-					Name:         html.UnescapeString(prod.Name),
+					Name:         name,
 					Grade:        cat.grade,
 					PriceCents:   priceCents,
 					Currency:     plamodxCurrency,
-					Availability: AvailabilityFromBool(inStock),
+					Availability: availability,
 					SKU:          prod.SKU,
 				}
 				seen[extID] = set // last category to see a product wins; harmless if grades overlap
@@ -129,7 +136,7 @@ func (p *PlamoDX) FetchAll(ctx context.Context) ([]ScrapedSet, error) {
 	}
 
 	if len(seen) == 0 {
-		return nil, fmt.Errorf("no products found across MG/HG/RG/PG categories — site structure may have changed")
+		return nil, fmt.Errorf("no products found across the tracked categories — site structure may have changed")
 	}
 
 	sets := make([]ScrapedSet, 0, len(seen))
@@ -138,4 +145,31 @@ func (p *PlamoDX) FetchAll(ctx context.Context) ([]ScrapedSet, error) {
 	}
 	sort.Slice(sets, func(i, j int) bool { return sets[i].ExternalID < sets[j].ExternalID })
 	return sets, nil
+}
+
+var (
+	// plamodxPreorderRe finds the pre-order marker the store writes into a
+	// product name, e.g. "[Pre-Order] SNAA Model – ... (ETA: 02-2027)"; the
+	// API's stock flag says only that it can be ordered.
+	plamodxPreorderRe = regexp.MustCompile(`(?i)\bpre-?orders?\b`)
+	// plamodxPreorderPrefix is that marker at the start of the name,
+	// stripped so the name reads like the released product's. The ETA is
+	// kept: it is the arrival date reports show.
+	plamodxPreorderPrefix = regexp.MustCompile(`(?i)^\s*[\[(]?\s*pre-?order\s*[\])]?\s*[-–:]?\s*`)
+)
+
+// plamodxAvailability returns the listing's name and availability: a
+// pre-order when the name says so and it can still be ordered, else the
+// stock flag. A sold-out pre-order is out of stock.
+func plamodxAvailability(name string, inStock bool) (string, Availability) {
+	if !plamodxPreorderRe.MatchString(name) {
+		return name, AvailabilityFromBool(inStock)
+	}
+	if stripped := strings.TrimSpace(plamodxPreorderPrefix.ReplaceAllString(name, "")); stripped != "" {
+		name = stripped
+	}
+	if !inStock {
+		return name, AvailabilityOutOfStock
+	}
+	return name, AvailabilityPreorder
 }

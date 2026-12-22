@@ -18,7 +18,7 @@ and reviewing near-miss matches.
 Supported shops:
 - [GeeksHeaven](https://www.geeksheaven.nl/gundam-model-kits/)
 - [Gundam Store](https://gundam-store.com/collections/mg-master-grade)
-- [PlamoDX](https://plamodx.nl/product-category/gunpla/)
+- [PlamoDX](https://plamodx.nl/product-category/gunpla/) (including third-party kits and pre-orders)
 - [Zeonmarket](https://www.zeonmarket.nl/MG) (including pre-orders)
 
 ## Commands

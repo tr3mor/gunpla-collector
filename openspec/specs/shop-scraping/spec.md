@@ -7,7 +7,7 @@ Defines how the collector reads each supported shop's catalog and what it record
 ## Requirements
 
 ### Requirement: Supported shops and tracked grades
-The system SHALL read the catalogs of GeeksHeaven, Gundam Store, PlamoDX and Zeonmarket, and SHALL track only Master Grade (MG), High Grade (HG), Real Grade (RG) and Perfect Grade (PG) listings. Each listing SHALL carry the grade of the shop category it was found in.
+The system SHALL read the catalogs of GeeksHeaven, Gundam Store, PlamoDX and Zeonmarket, and SHALL track only Master Grade (MG), High Grade (HG), Real Grade (RG) and Perfect Grade (PG) listings, plus PlamoDX's third-party kits. Each listing SHALL carry the grade of the shop category it was found in.
 
 #### Scenario: Listing takes its category's grade
 - **WHEN** a shop lists a product in its Real Grade category
@@ -20,6 +20,10 @@ The system SHALL read the catalogs of GeeksHeaven, Gundam Store, PlamoDX and Zeo
 #### Scenario: PlamoDX files MGEX kits separately
 - **WHEN** PlamoDX lists a kit in its `mgex` category
 - **THEN** the listing has grade `MG`, the same as the other shops use for MGEX
+
+#### Scenario: PlamoDX third-party kits
+- **WHEN** PlamoDX lists a kit by another maker in its `third-party` category
+- **THEN** the listing is read with no grade, and a product that is also in one of its grade categories takes that category's grade
 
 #### Scenario: PlamoDX decal sheets are not read
 - **WHEN** PlamoDX has decal products under categories named like the grade categories
@@ -100,6 +104,17 @@ The system SHALL read Zeonmarket's pre-order list in addition to its grade categ
 #### Scenario: Pre-order status wins over a grade category
 - **WHEN** the same product appears in both a grade category and the pre-order list
 - **THEN** it is recorded once, as a pre-order
+
+### Requirement: PlamoDX pre-orders
+The system SHALL mark a PlamoDX listing as a pre-order when its name contains "pre-order" or "preorder" in any case and the store reports it as purchasable; a sold-out one SHALL be out of stock. A leading pre-order marker such as "[Pre-Order]" SHALL be removed from the name; the expected arrival, such as "(ETA: 02-2027)", SHALL be kept so reports show it.
+
+#### Scenario: Pre-order name
+- **WHEN** PlamoDX lists "[Pre-Order] SNAA Model – Iron Sickle Kay (ETA: 02-2027)" as in stock
+- **THEN** the recorded name is "SNAA Model – Iron Sickle Kay (ETA: 02-2027)" and its availability is pre-order
+
+#### Scenario: Sold-out pre-order
+- **WHEN** a PlamoDX pre-order is reported as not in stock
+- **THEN** its availability is out of stock
 
 ### Requirement: Listings are de-duplicated within a shop
 The system SHALL return each product of a shop at most once per fetch, even when the shop lists it in more than one category.

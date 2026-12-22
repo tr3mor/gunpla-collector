@@ -39,3 +39,11 @@ func TestSameSuit(t *testing.T) {
 		t.Error("an empty spec must match nothing")
 	}
 }
+
+func TestNewKey_PreorderMarkerAndETAAreIgnored(t *testing.T) {
+	a := NewKey("[Pre-Order] MG – RX-78-2 Gundam Ver.Ka (ETA: 02-2027)")
+	b := NewKey("MG – RX-78-2 Gundam Ver.Ka")
+	if a.Model != b.Model || a.Series != b.Series || !equal(a.Distinct, b.Distinct) || !equal(a.Tokens, b.Tokens) {
+		t.Errorf("key %+v vs %+v, want equal (pre-order marker and ETA are not identity)", a, b)
+	}
+}

@@ -167,6 +167,10 @@
   tr.group-head .best b { color: var(--good); }
   .method { color: var(--muted); font-size: 11px; margin-left: 6px; }
   .out-of-stock { color: var(--danger); font-size: 12px; font-weight: 500; }
+  .stock-note { color: var(--muted); font-size: 12px; }
+  /* A listing the shop no longer has: muted, with its last price seen. */
+  tr.gone a.name, tr.gone .price-current { color: var(--muted); }
+  tr.gone .removed { color: var(--muted); font-size: 12px; font-weight: 600; }
 
   .poc { background: color-mix(in srgb, var(--beam) 14%, var(--panel)); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
   button.star { background: none; border: none; cursor: pointer; font-size: 16px; color: var(--muted); padding: 0 6px 0 0; line-height: 1; vertical-align: -1px; }
@@ -355,6 +359,7 @@
     <option value="none">N/A</option>
   </select>
   <label class="checkbox"><input id="hideOOS" type="checkbox" checked> Hide out of stock</label>
+  <label class="checkbox"><input id="showRemoved" type="checkbox"> Show no longer listed</label>
   <label class="checkbox"><input id="groupBy" type="checkbox" checked> Group same kit across shops</label>
 </div>
 <main>
@@ -403,6 +408,7 @@
   var shopSelect = document.getElementById('shop');
   var gradeSelect = document.getElementById('grade');
   var hideOOSCheckbox = document.getElementById('hideOOS');
+  var showRemovedCheckbox = document.getElementById('showRemoved');
   var groupByCheckbox = document.getElementById('groupBy');
   var statusEl = document.getElementById('status');
   var rowsEl = document.getElementById('rows');
@@ -457,16 +463,41 @@
     return ' data-hist="' + q + '" data-title="' + escapeHTML(title) + '" tabindex="0"';
   }
 
+  // "12 Dec (3 days ago)" for a run's ISO time; the year only when it isn't this one.
+  function whenHTML(iso) {
+    var t = Date.parse(iso);
+    if (isNaN(t)) return '';
+    var days = Math.floor((Date.now() - t) / 86400000);
+    var rel = days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 60 ? days + ' days ago' : '';
+    var day = fmtDay(t, new Date(t).getFullYear() !== new Date().getFullYear());
+    return '<span title="' + escapeHTML(new Date(t).toLocaleString()) + '">' + escapeHTML(day) + (rel ? ' (' + rel + ')' : '') + '</span>';
+  }
+
+  // When an out-of-stock or delisted listing could last be bought.
+  function lastInStockHTML(row) {
+    return row.last_in_stock_at ? 'last in stock ' + whenHTML(row.last_in_stock_at) : 'never seen in stock';
+  }
+
+  // The line under a listing's name: its stock, and for one it can't be bought at, since when.
+  function stockHTML(row) {
+    if (row.removed) {
+      return '<br><span class="removed">No longer listed' + (row.removed_at ? ' since ' + whenHTML(row.removed_at) : '') + '</span>' +
+        '<span class="stock-note"> &middot; ' + lastInStockHTML(row) + '</span>';
+    }
+    if (row.availability === 'out_of_stock') return '<br><span class="out-of-stock">Out of stock</span><span class="stock-note"> &middot; ' + lastInStockHTML(row) + '</span>';
+    if (row.availability === 'preorder') return '<br><span class="shop">Pre-order</span>';
+    return '';
+  }
+
   function rowHTML(row, cls, kit) {
     var atLow = row.current_price_cents <= row.lowest_price_cents;
-    var outOfStock = row.availability === 'out_of_stock';
-    var preorder = row.availability === 'preorder';
+    if (row.removed) cls = (cls ? cls + ' ' : '') + 'gone';
     kit = kit || { product: row.product_id, title: row.name };
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + gradeAttr(row.grade) + histAttrs(kit.product, row.set_id, kit.title) + '>' +
       '<td data-label="Set"><button class="star" data-set="' + row.set_id + '" title="Watch this kit" aria-label="Watch this kit">&#9734;</button>' + gradeChip(row.grade) + '<a class="name" href="' + row.url.replace(/"/g, '&quot;') + '" target="_blank" rel="noopener">' + escapeHTML(row.name) + '</a>' +
-        (outOfStock ? '<br><span class="out-of-stock">Out of stock</span>' : '') + (preorder ? '<br><span class="shop">Pre-order</span>' : '') + '</td>' +
+        stockHTML(row) + '</td>' +
       '<td data-label="Shop">' + escapeHTML(row.shop_name) + '</td>' +
-      '<td class="num" data-label="Price now"><span class="price-current' + (atLow ? ' at-low' : '') + '">' + formatPrice(row.current_price_cents, row.currency) + '</span>' + trendHTML(row) + '</td>' +
+      '<td class="num" data-label="Price now"><span class="price-current' + (atLow && !row.removed ? ' at-low' : '') + '"' + (row.removed ? ' title="Last price seen"' : '') + '>' + formatPrice(row.current_price_cents, row.currency) + '</span>' + trendHTML(row) + '</td>' +
       '<td class="num" data-label="Lowest recorded"><span class="price-lowest">' + formatPrice(row.lowest_price_cents, row.currency) + '</span></td>' +
       '</tr>';
   }
@@ -516,6 +547,7 @@
     if (shopSelect.value) params.set('shop', shopSelect.value);
     if (gradeSelect.value) params.set('grade', gradeSelect.value);
     if (!hideOOSCheckbox.checked) params.set('show_out_of_stock', '1');
+    if (showRemovedCheckbox.checked) params.set('show_removed', '1');
 
     var requestID = ++currentRequest;
     statusEl.textContent = 'Searching…';
@@ -549,6 +581,7 @@
   shopSelect.addEventListener('change', search);
   gradeSelect.addEventListener('change', search);
   hideOOSCheckbox.addEventListener('change', search);
+  showRemovedCheckbox.addEventListener('change', search);
   groupByCheckbox.addEventListener('change', search);
 
   // ---- API helper: JSON in/out, with the optional write token ----
