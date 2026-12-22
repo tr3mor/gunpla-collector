@@ -10,8 +10,8 @@ import (
 	"gunpla-collector/internal/store"
 )
 
-// Filter narrows the active listings a query returns. The zero value
-// matches everything that is in stock or of unknown stock.
+// Filter narrows the listings a query returns. The zero value matches
+// every listed set that is in stock or of unknown stock.
 type Filter struct {
 	// Query is a case-insensitive substring of the listing name.
 	Query string
@@ -24,6 +24,9 @@ type Filter struct {
 	Grade string
 	// ShowOutOfStock includes listings the shop reports as out of stock.
 	ShowOutOfStock bool
+	// ShowRemoved includes listings the shop no longer lists, with the
+	// last price seen.
+	ShowRemoved bool
 }
 
 // InvalidFilterError reports a Filter that can't be applied, e.g. a
@@ -34,7 +37,7 @@ type InvalidFilterError struct{ Err error }
 func (e *InvalidFilterError) Error() string { return e.Err.Error() }
 func (e *InvalidFilterError) Unwrap() error { return e.Err }
 
-// Search returns the active listings that pass f, ordered by name.
+// Search returns the listings that pass f, ordered by name.
 func (c *Catalog) Search(ctx context.Context, f Filter) ([]store.SetSearchRow, error) {
 	var re *regexp.Regexp
 	if f.Regexp != "" {
@@ -46,7 +49,11 @@ func (c *Catalog) Search(ctx context.Context, f Filter) ([]store.SetSearchRow, e
 	}
 	query := strings.ToLower(f.Query)
 
-	all, err := c.store.SearchSets(ctx, f.Shop)
+	load := c.store.SearchSets
+	if f.ShowRemoved {
+		load = c.store.SearchAllSets
+	}
+	all, err := load(ctx, f.Shop)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +74,9 @@ func (c *Catalog) Search(ctx context.Context, f Filter) ([]store.SetSearchRow, e
 		if re != nil && !re.MatchString(row.Name) {
 			continue
 		}
-		if !f.ShowOutOfStock && row.Availability == scraper.AvailabilityOutOfStock {
+		// A removed listing's last stock status is stale: ShowRemoved alone
+		// decides whether it is shown.
+		if !f.ShowOutOfStock && !row.Removed && row.Availability == scraper.AvailabilityOutOfStock {
 			continue
 		}
 		rows = append(rows, row)
@@ -142,12 +151,15 @@ func (c *Catalog) Products(ctx context.Context, f Filter) ([]Product, error) {
 
 // sortByPrice orders a kit's listings cheapest first, in EUR. Listings that
 // can be bought come first; then buyable ones with no EUR value (compared in
-// their own currency, so only a rough order); out-of-stock ones last. Ties
-// keep the order the listings came in.
+// their own currency, so only a rough order); out-of-stock ones, then ones
+// no longer listed, last. Ties keep the order the listings came in.
 func sortByPrice(ls []Listing) {
 	rank := func(l Listing) (int, int) {
 		if cents, ok := buyableEUR(l.SetSearchRow); ok {
 			return 0, cents
+		}
+		if l.Removed {
+			return 3, l.CurrentCents
 		}
 		if l.Availability == scraper.AvailabilityOutOfStock {
 			if l.HasEUR {
@@ -194,7 +206,7 @@ func markCheapest(ls []Listing) {
 // buyableEUR is the listing's price in EUR if it can be bought now and has
 // a EUR value.
 func buyableEUR(row store.SetSearchRow) (int, bool) {
-	if row.Availability == scraper.AvailabilityOutOfStock || !row.HasEUR {
+	if row.Removed || row.Availability == scraper.AvailabilityOutOfStock || !row.HasEUR {
 		return 0, false
 	}
 	return row.EURCents, true

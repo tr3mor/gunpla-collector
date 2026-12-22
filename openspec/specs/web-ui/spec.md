@@ -38,7 +38,21 @@ Search SHALL return only listings their shop still lists, each with its shop, na
 
 #### Scenario: Removed listing
 - **WHEN** a shop no longer lists a set
-- **THEN** search does not return it
+- **THEN** search does not return it unless the request asks for it
+
+### Requirement: Listings no longer listed can be shown
+Search and product results SHALL include listings their shop no longer lists when the request sets `show_removed` to `1` or `true`, whatever their last availability. Such a listing SHALL be marked as removed, with when it went missing and its last price seen; it SHALL sort after a kit's other listings and SHALL never be the cheapest. The page SHALL offer this as a "Show no longer listed" checkbox, unticked by default.
+
+#### Scenario: Show removed
+- **WHEN** `show_removed=1` is given
+- **THEN** removed listings are included, marked as removed with their removal time
+
+### Requirement: Last time in stock is shown
+Every result SHALL carry the time of the last successful run that recorded the listing as in stock, if any. The page SHALL show it under an out-of-stock or removed listing, or say it was never seen in stock. A pre-order does not count as in stock.
+
+#### Scenario: Out-of-stock listing
+- **WHEN** a listing was in stock on 2 November and is out of stock now
+- **THEN** the page shows "Out of stock · last in stock" with that date
 
 ### Requirement: Out-of-stock listings are hidden by default
 Search and product results SHALL omit listings the shop reports as out of stock unless the request asks for them with `show_out_of_stock` set to `1` or `true`. Listings of unknown stock and pre-orders SHALL be included.

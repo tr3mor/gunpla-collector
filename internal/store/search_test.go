@@ -95,3 +95,40 @@ func TestSearchSets(t *testing.T) {
 		t.Errorf("SearchSets(shop-b) = %+v, want exactly [Kit B in USD]", scopedB)
 	}
 }
+
+func TestSearchAllSets_RemovedListingsAndLastInStock(t *testing.T) {
+	f := newEURFixture(t)
+	ctx := context.Background()
+	kit := func(ext string, a scraper.Availability) scraper.ScrapedSet {
+		return scraper.ScrapedSet{ExternalID: ext, URL: "u" + ext, Name: "Kit " + ext, PriceCents: 1000, Currency: "EUR", Availability: a}
+	}
+	f.run(nil, kit("1", scraper.AvailabilityInStock), kit("2", scraper.AvailabilityOutOfStock), kit("3", scraper.AvailabilityPreorder))
+	f.run(nil, kit("1", scraper.AvailabilityOutOfStock), kit("2", scraper.AvailabilityOutOfStock), kit("3", scraper.AvailabilityInStock))
+	f.run(nil, kit("2", scraper.AvailabilityOutOfStock), kit("3", scraper.AvailabilityInStock)) // kit 1 is gone
+
+	active, err := f.s.SearchSets(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 2 {
+		t.Fatalf("SearchSets = %+v, want kits 2 and 3", active)
+	}
+	all, err := f.s.SearchAllSets(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]SetSearchRow{}
+	for _, r := range all {
+		got[r.Name] = r
+	}
+	if r := got["Kit 1"]; !r.Removed || r.RemovedAt != "2026-01-03T00:00:00Z" || r.LastInStockAt != "2026-01-01T00:00:00Z" || r.Availability != scraper.AvailabilityOutOfStock {
+		t.Errorf("kit 1 = %+v, want removed on the 3rd, last in stock on the 1st", r)
+	}
+	if r := got["Kit 2"]; r.Removed || r.RemovedAt != "" || r.LastInStockAt != "" {
+		t.Errorf("kit 2 = %+v, want listed and never in stock", r)
+	}
+	// A pre-order is not "in stock"; the last in-stock run is.
+	if r := got["Kit 3"]; r.Removed || r.LastInStockAt != "2026-01-03T00:00:00Z" {
+		t.Errorf("kit 3 = %+v, want listed, last in stock on the 3rd", r)
+	}
+}

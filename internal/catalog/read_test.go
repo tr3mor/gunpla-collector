@@ -18,6 +18,17 @@ type rowsStore struct {
 }
 
 func (f *rowsStore) SearchSets(ctx context.Context, shopSlug string) ([]store.SetSearchRow, error) {
+	all, _ := f.SearchAllSets(ctx, shopSlug)
+	var out []store.SetSearchRow
+	for _, r := range all {
+		if !r.Removed {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+func (f *rowsStore) SearchAllSets(ctx context.Context, shopSlug string) ([]store.SetSearchRow, error) {
 	var out []store.SetSearchRow
 	for _, r := range f.rows {
 		if r.Currency == "EUR" && !r.HasEUR {
@@ -37,6 +48,7 @@ func searchRows() []store.SetSearchRow {
 		{ShopSlug: "shop-b", Name: "RX-93 Nu Gundam", Grade: "RG", CurrentCents: 3000, Currency: "USD"},
 		{ShopSlug: "shop-b", Name: "Sold Out Kit", Grade: "HG", CurrentCents: 1000, Currency: "USD", Availability: scraper.AvailabilityOutOfStock},
 		{ShopSlug: "shop-a", Name: "Ungraded Pre", CurrentCents: 1500, Currency: "EUR", Availability: scraper.AvailabilityPreorder},
+		{ShopSlug: "shop-b", Name: "Delisted Kit", Grade: "HG", CurrentCents: 1200, Currency: "USD", Availability: scraper.AvailabilityOutOfStock, Removed: true},
 	}
 }
 
@@ -65,6 +77,10 @@ func TestSearch_Filters(t *testing.T) {
 		{"grade is case-insensitive and hides sold out", Filter{Grade: "hg"}, []string{"Zaku II"}},
 		{"grade none", Filter{Grade: "none"}, []string{"Ungraded Pre"}},
 		{"grade with no match", Filter{Grade: "PG"}, nil},
+		// A removed listing's last availability is stale; ShowRemoved alone
+		// shows it.
+		{"show removed", Filter{ShowRemoved: true, Shop: "shop-b"}, []string{"RX-93 Nu Gundam", "Delisted Kit"}},
+		{"show removed and out of stock", Filter{ShowRemoved: true, ShowOutOfStock: true, Shop: "shop-b"}, []string{"RX-93 Nu Gundam", "Sold Out Kit", "Delisted Kit"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rows, err := c.Search(ctx, tc.f)
@@ -143,6 +159,33 @@ func TestProducts_GroupsListingsAndMarksCheapest(t *testing.T) {
 	// A name filter keeps the whole product if one listing matches.
 	if got, _ := c.Products(ctx, Filter{Query: "zaku"}); len(got) != 1 || got[0].ID != 8 {
 		t.Errorf("q=zaku: %+v", got)
+	}
+}
+
+func TestProducts_RemovedListingSortsLastAndIsNeverCheapest(t *testing.T) {
+	c := New(&rowsStore{rows: []store.SetSearchRow{
+		{SetID: 1, ProductID: 7, ShopSlug: "shop-a", Name: "Kit", CurrentCents: 5000, Currency: "EUR", Availability: scraper.AvailabilityInStock, Removed: true},
+		{SetID: 2, ProductID: 7, ShopSlug: "shop-b", Name: "Kit", CurrentCents: 9000, Currency: "EUR", Availability: scraper.AvailabilityOutOfStock},
+		{SetID: 3, ProductID: 7, ShopSlug: "shop-c", Name: "Kit", CurrentCents: 8000, Currency: "EUR", Availability: scraper.AvailabilityInStock},
+	}})
+	ctx := context.Background()
+
+	got, err := c.Products(ctx, Filter{ShowOutOfStock: true, ShowRemoved: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, l := range got[0].Listings {
+		order = append(order, l.ShopSlug)
+		if want := l.ShopSlug == "shop-c"; l.Cheapest != want {
+			t.Errorf("%s: cheapest = %v, want %v", l.ShopSlug, l.Cheapest, want)
+		}
+	}
+	if want := []string{"shop-c", "shop-b", "shop-a"}; !slices.Equal(order, want) {
+		t.Errorf("listing order = %v, want %v", order, want)
+	}
+	if got, _ := c.Products(ctx, Filter{ShowOutOfStock: true}); len(got[0].Listings) != 2 {
+		t.Errorf("without ShowRemoved: %d listings, want 2", len(got[0].Listings))
 	}
 }
 

@@ -35,6 +35,13 @@ type SetSearchRow struct {
 	LowestEURCents int
 	HasEUR         bool
 	ScrapedAt      string
+	// Removed is true once the shop no longer lists the set; its prices are
+	// then the last ones seen, and RemovedAt says when it went missing.
+	Removed   bool
+	RemovedAt string
+	// LastInStockAt is the latest run that saw the set in stock; empty if
+	// none did.
+	LastInStockAt string
 }
 
 // SearchSets returns every currently-active set (optionally scoped to one
@@ -43,11 +50,22 @@ type SetSearchRow struct {
 // the result set is small enough for a personal catalog that filtering in
 // Go avoids needing a SQLite regexp extension.
 func (s *Store) SearchSets(ctx context.Context, shopSlug string) ([]SetSearchRow, error) {
+	return s.searchSets(ctx, shopSlug, false)
+}
+
+// SearchAllSets is SearchSets including sets the shop no longer lists,
+// shown with the last price seen.
+func (s *Store) SearchAllSets(ctx context.Context, shopSlug string) ([]SetSearchRow, error) {
+	return s.searchSets(ctx, shopSlug, true)
+}
+
+func (s *Store) searchSets(ctx context.Context, shopSlug string, includeRemoved bool) ([]SetSearchRow, error) {
 	query := `
 		SELECT s.id, COALESCE(s.product_id, 0), COALESCE(p.name, ''), COALESCE(s.match_method, ''),
 		       sh.slug, sh.name, s.name, COALESCE(s.grade, ''), s.url,
 		       cur.price_cents, cur.currency, COALESCE(cur.availability, ''), cur.scraped_at,
-		       low.min_price, COALESCE(cur.eur_cents, 0), COALESCE(low.min_eur, 0), cur.eur_cents IS NOT NULL
+		       low.min_price, COALESCE(cur.eur_cents, 0), COALESCE(low.min_eur, 0), cur.eur_cents IS NOT NULL,
+		       s.is_active = 0, COALESCE(s.removed_at, ''), COALESCE(stk.last_at, '')
 		FROM sets s
 		JOIN shops sh ON sh.id = s.shop_id
 		LEFT JOIN products p ON p.id = s.product_id
@@ -61,7 +79,16 @@ func (s *Store) SearchSets(ctx context.Context, shopSlug string) ([]SetSearchRow
 			FROM price_history
 			GROUP BY set_id
 		) low ON low.set_id = s.id
-		WHERE s.is_active = 1`
+		LEFT JOIN (
+			SELECT set_id, MAX(scraped_at) AS last_at
+			FROM price_history
+			WHERE availability = 'in_stock'
+			GROUP BY set_id
+		) stk ON stk.set_id = s.id
+		WHERE 1 = 1`
+	if !includeRemoved {
+		query += ` AND s.is_active = 1`
+	}
 	args := []any{}
 	if shopSlug != "" {
 		query += ` AND sh.slug = ?`
@@ -80,7 +107,8 @@ func (s *Store) SearchSets(ctx context.Context, shopSlug string) ([]SetSearchRow
 		var r SetSearchRow
 		if err := rows.Scan(&r.SetID, &r.ProductID, &r.ProductName, &r.MatchMethod, &r.ShopSlug, &r.ShopName, &r.Name, &r.Grade, &r.URL,
 			&r.CurrentCents, &r.Currency, &r.Availability, &r.ScrapedAt, &r.LowestCents,
-			&r.EURCents, &r.LowestEURCents, &r.HasEUR); err != nil {
+			&r.EURCents, &r.LowestEURCents, &r.HasEUR,
+			&r.Removed, &r.RemovedAt, &r.LastInStockAt); err != nil {
 			return nil, fmt.Errorf("scan search row: %w", err)
 		}
 		results = append(results, r)

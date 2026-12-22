@@ -136,10 +136,17 @@ type searchResultJSON struct {
 	// converted to EUR (Currency is then "EUR"); zero/empty otherwise.
 	OriginalCents    int    `json:"original_price_cents,omitempty"`
 	OriginalCurrency string `json:"original_currency,omitempty"`
+	// Removed is true when the shop no longer lists the set; the prices
+	// are then the last ones seen, and RemovedAt is when it went missing.
+	Removed   bool   `json:"removed"`
+	RemovedAt string `json:"removed_at,omitempty"`
+	// LastInStockAt is the last run that saw the set in stock; empty if
+	// none did.
+	LastInStockAt string `json:"last_in_stock_at,omitempty"`
 }
 
 // filter reads the request's search filters (q, regexp, shop, grade,
-// show_out_of_stock).
+// show_out_of_stock, show_removed).
 func filter(r *http.Request) catalog.Filter {
 	q := r.URL.Query()
 	return catalog.Filter{
@@ -150,8 +157,15 @@ func filter(r *http.Request) catalog.Filter {
 		// Out-of-stock sets are hidden unless the caller explicitly asks to
 		// see them — matches the UI's "hide out of stock" checkbox, checked
 		// by default.
-		ShowOutOfStock: q.Get("show_out_of_stock") == "1" || strings.EqualFold(q.Get("show_out_of_stock"), "true"),
+		ShowOutOfStock: flag(q.Get("show_out_of_stock")),
+		// Listings the shop dropped are hidden unless asked for.
+		ShowRemoved: flag(q.Get("show_removed")),
 	}
+}
+
+// flag reads a boolean query parameter: "1" or "true" in any case.
+func flag(v string) bool {
+	return v == "1" || strings.EqualFold(v, "true")
 }
 
 // fail answers a failed catalog query: 400 for a filter the caller got
@@ -179,6 +193,10 @@ func (s *Server) toResultJSON(row store.SetSearchRow) searchResultJSON {
 		Availability: string(row.Availability),
 		LowestCents:  row.LowestCents,
 		ScrapedAt:    row.ScrapedAt,
+
+		Removed:       row.Removed,
+		RemovedAt:     row.RemovedAt,
+		LastInStockAt: row.LastInStockAt,
 	}
 	// Show EUR when the listing has it, keeping the shop's own price for
 	// display next to it. A listing without a EUR value stays as it is.
