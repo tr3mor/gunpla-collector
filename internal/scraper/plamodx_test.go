@@ -25,6 +25,12 @@ func TestPlamoDX_FetchAll(t *testing.T) {
 			w.Write([]byte(`[
 				{"id": 201, "name": "HG &#8211; One", "permalink": "https://plamodx.nl/product/hg-one/", "sku": "", "is_in_stock": true, "prices": {"price": "1999", "currency_minor_unit": 2}}
 			]`))
+		case cat == "third-party" && page == "1":
+			w.Write([]byte(`[
+				{"id": 401, "name": "[Pre-Order] SNAA Model &#8211; Iron Sickle Kay (ETA: 02-2027)", "permalink": "https://plamodx.nl/product/pre-order-snaa/", "sku": "", "is_in_stock": true, "prices": {"price": "8999", "currency_minor_unit": 2}},
+				{"id": 402, "name": "Motor Nuclear &#8211; Lu Bu", "permalink": "https://plamodx.nl/product/lu-bu/", "sku": "", "is_in_stock": true, "prices": {"price": "7999", "currency_minor_unit": 2}},
+				{"id": 201, "name": "HG &#8211; One", "permalink": "https://plamodx.nl/product/hg-one/", "sku": "", "is_in_stock": true, "prices": {"price": "1999", "currency_minor_unit": 2}}
+			]`))
 		case cat == "mgex" && page == "1":
 			w.Write([]byte(`[
 				{"id": 301, "name": "MGEX &#8211; Strike", "permalink": "https://plamodx.nl/product/mgex-strike/", "sku": "", "is_in_stock": true, "prices": {"price": "16499", "currency_minor_unit": 2}}
@@ -47,8 +53,8 @@ func TestPlamoDX_FetchAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchAll: %v", err)
 	}
-	if len(sets) != 4 {
-		t.Fatalf("got %d sets, want 4", len(sets))
+	if len(sets) != 6 {
+		t.Fatalf("got %d sets, want 6", len(sets))
 	}
 
 	byID := map[string]ScrapedSet{}
@@ -92,6 +98,40 @@ func TestPlamoDX_FetchAll(t *testing.T) {
 	}
 	if hgOne.Name != "HG – One" {
 		t.Errorf("set 201 name = %q, want HTML entities decoded", hgOne.Name)
+	}
+
+	// Third-party kits have no grade; a pre-order is told by its name,
+	// which loses the marker but keeps the ETA.
+	if pre := byID["401"]; pre.Grade != "" || pre.Availability != AvailabilityPreorder || pre.Name != "SNAA Model – Iron Sickle Kay (ETA: 02-2027)" {
+		t.Errorf("set 401 = %+v, want an ungraded pre-order without the marker", pre)
+	}
+	if kit := byID["402"]; kit.Grade != "" || kit.Availability != AvailabilityInStock {
+		t.Errorf("set 402 = %+v, want an ungraded in-stock kit", kit)
+	}
+}
+
+func TestPlamoDXAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		in      string
+		inStock bool
+		name    string
+		want    Availability
+	}{
+		{"MG – Zeta Gundam", true, "MG – Zeta Gundam", AvailabilityInStock},
+		{"MG – Zeta Gundam", false, "MG – Zeta Gundam", AvailabilityOutOfStock},
+		{"[Pre-Order] HG – Kit (ETA: 02-2027)", true, "HG – Kit (ETA: 02-2027)", AvailabilityPreorder},
+		{"PRE-ORDER: HG – Kit", true, "HG – Kit", AvailabilityPreorder},
+		{"Preorder HG – Kit", true, "HG – Kit", AvailabilityPreorder},
+		{"HG – Kit (Pre-order)", true, "HG – Kit (Pre-order)", AvailabilityPreorder},
+		// Sold out: still named as one, but it can't be ordered.
+		{"[Pre-Order] HG – Kit", false, "HG – Kit", AvailabilityOutOfStock},
+		// "eta" inside a word is not a marker.
+		{"RG – Zeta Gundam", true, "RG – Zeta Gundam", AvailabilityInStock},
+	} {
+		name, got := plamodxAvailability(tc.in, tc.inStock)
+		if name != tc.name || got != tc.want {
+			t.Errorf("plamodxAvailability(%q, %v) = %q, %q; want %q, %q", tc.in, tc.inStock, name, got, tc.name, tc.want)
+		}
 	}
 }
 

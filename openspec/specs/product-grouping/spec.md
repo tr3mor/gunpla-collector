@@ -71,10 +71,14 @@ Names that differ in version or edition words SHALL be separate products. These 
 - **THEN** they are in separate products
 
 ### Requirement: Shop spelling differences are ignored
-The system SHALL ignore differences that only reflect how a shop writes a name: letter case, accents, scale ("1/100"), size ("18cm"), grade words and prefixes (HGUC, HGAW), series tags, shop catalogue numbers, the shop's own labels, and alternative spellings such as "Endless Waltz"/"EW", "P-Bandai"/"Premium Bandai"/"PB", "AGE II"/"AGE-2" and "Ver. Ka"/"Ver.Ka".
+The system SHALL ignore differences that only reflect how a shop writes a name: letter case, accents, scale ("1/100"), size ("18cm"), grade words and prefixes (HGUC, HGAW), series tags, shop catalogue numbers, the shop's own labels, and alternative spellings such as "Endless Waltz"/"EW", "P-Bandai"/"Premium Bandai"/"PB", "AGE II"/"AGE-2" and "Ver. Ka"/"Ver.Ka". A pre-order marker and an expected arrival such as "(ETA: 02-2027)" SHALL be ignored.
 
 #### Scenario: Catalogue numbers and tags
 - **WHEN** "Gundam HGUC 1/144 MSN-04II Nightingale Model Kit 240" is compared with "HG – MSN-04II Nightingale"
+- **THEN** they are in one product
+
+#### Scenario: Pre-order with an arrival date
+- **WHEN** "[Pre-Order] MG – RX-78-2 Gundam Ver.Ka (ETA: 02-2027)" is compared with "MG – RX-78-2 Gundam Ver.Ka"
 - **THEN** they are in one product
 
 #### Scenario: Franchise tag

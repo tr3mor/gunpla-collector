@@ -68,6 +68,9 @@ var (
 	// "Perfect Pack" and "High Maneuver" keep their meaning.
 	reGradeWords = regexp.MustCompile(`\b(?:master|high|real|perfect|no)\s+grade\b`)
 	reRoman      = map[string]string{"ii": "2", "iii": "3", "iv": "4", "v": "5"}
+	// A pre-order's expected arrival, "(ETA: 02-2027)", kept in the name
+	// for the reader but not part of the kit's identity.
+	reETA = regexp.MustCompile(`\(\s*eta\b[^)]*\)`)
 )
 
 // aliases rewrite phrases that different shops spell differently. Applied
@@ -145,6 +148,7 @@ func toSet(words ...string) map[string]struct{} {
 func NewKey(name string) Key {
 	s := strings.ToLower(name)
 	s = folder.Replace(s)
+	s = reETA.ReplaceAllString(s, " ")
 	var k Key
 	k.Series = seriesNumber(s)
 	s = reGradeWords.ReplaceAllString(s, " ")
