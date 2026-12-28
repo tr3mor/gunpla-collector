@@ -41,6 +41,14 @@ const (
 	matchTimeout = 2 * time.Minute
 )
 
+// HTTP server limits for `serve`.
+const (
+	serveReadHeaderTimeout = 10 * time.Second
+	serveReadTimeout       = 30 * time.Second
+	serveWriteTimeout      = 60 * time.Second
+	serveIdleTimeout       = 2 * time.Minute
+)
+
 const usageText = `usage: gunpla-collector <collect|report|serve|match|link|unlink> [-shop=<slug>] [-force] [-addr=<addr>]
 
   -shop string
@@ -308,6 +316,14 @@ func serve(ctx context.Context, db *store.Store, logger *slog.Logger, addr, writ
 	srv := &http.Server{
 		Addr:    addr,
 		Handler: web.NewServer(catalog.New(db), watchlist.New(db), db, logger, web.WithWriteToken(writeToken)).Handler(),
+		// Without these a client that sends its request slowly, or never
+		// finishes it, holds a connection (and goroutine) open forever.
+		// Every response is a small JSON body or the page, so the limits
+		// are generous.
+		ReadHeaderTimeout: serveReadHeaderTimeout,
+		ReadTimeout:       serveReadTimeout,
+		WriteTimeout:      serveWriteTimeout,
+		IdleTimeout:       serveIdleTimeout,
 	}
 
 	errCh := make(chan error, 1)
