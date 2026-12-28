@@ -67,9 +67,21 @@ func Run(ctx context.Context, db Store, shop store.Shop, s scraper.Scraper, logg
 		return fmt.Errorf("start run: %w", err)
 	}
 
+	// fail records the run as failed. It is detached from ctx: the usual
+	// reason to get here is that ctx timed out or was cancelled (SIGTERM),
+	// and a cancelled ctx would make the update fail too, leaving the run
+	// "running" until report treats it as stuck hours later.
+	fail := func(msg string) {
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := db.FinishRunFailed(saveCtx, runID, now(), msg); err != nil {
+			logger.Error("could not record failed run", "shop", shop.Slug, "run_id", runID, "error", err)
+		}
+	}
+
 	sets, fetchErr := s.FetchAll(ctx)
 	if fetchErr != nil {
-		_ = db.FinishRunFailed(ctx, runID, now(), fetchErr.Error())
+		fail(fetchErr.Error())
 		return fmt.Errorf("fetch %s: %w", shop.Slug, fetchErr)
 	}
 
@@ -83,14 +95,14 @@ func Run(ctx context.Context, db Store, shop store.Shop, s scraper.Scraper, logg
 
 	prevCount, ok, err := db.LastSuccessfulRunSetsFound(ctx, shop.ID)
 	if err != nil {
-		_ = db.FinishRunFailed(ctx, runID, now(), err.Error())
+		fail(err.Error())
 		return fmt.Errorf("check previous run count for %s: %w", shop.Slug, err)
 	}
 	if ok && float64(len(sets)) < float64(prevCount)*minSetsRatio {
 		if !opts.Force {
 			msg := fmt.Sprintf("sanity guard: fetched %d sets, previous successful run had %d (below %.0f%% threshold) — refusing to treat as mass removal; rerun with --force to override",
 				len(sets), prevCount, minSetsRatio*100)
-			_ = db.FinishRunFailed(ctx, runID, now(), msg)
+			fail(msg)
 			return fmt.Errorf("%s", msg)
 		}
 		logger.Warn("sanity guard tripped but --force set — proceeding anyway",
@@ -98,7 +110,7 @@ func Run(ctx context.Context, db Store, shop store.Shop, s scraper.Scraper, logg
 	}
 
 	if err := db.ApplyRun(ctx, shop.ID, runID, sets, now(), opts.Rates); err != nil {
-		_ = db.FinishRunFailed(ctx, runID, now(), err.Error())
+		fail(err.Error())
 		return fmt.Errorf("apply run for %s: %w", shop.Slug, err)
 	}
 

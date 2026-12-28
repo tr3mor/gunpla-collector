@@ -90,6 +90,9 @@ func (f *fakeStore) StartRun(ctx context.Context, shopID int64, startedAt string
 }
 
 func (f *fakeStore) FinishRunFailed(ctx context.Context, runID int64, finishedAt string, errMsg string) error {
+	if err := ctx.Err(); err != nil {
+		return err // like the real store: a cancelled ctx writes nothing
+	}
 	f.runs[runID].status = "failed"
 	f.runs[runID].err = errMsg
 	return nil
@@ -228,6 +231,35 @@ func TestRun_FetchErrorDoesNotTouchSets(t *testing.T) {
 	}
 	r := db.runs[1]
 	if r.status != "failed" || r.err == "" {
+		t.Errorf("run record = %+v, want status=failed with error message", r)
+	}
+}
+
+// cancelFetchScraper cancels the run's context while fetching, as a run
+// timeout or SIGTERM mid-scrape would, and fails with the context's error.
+type cancelFetchScraper struct {
+	fakeScraper
+	cancel context.CancelFunc
+}
+
+func (f *cancelFetchScraper) FetchAll(ctx context.Context) ([]scraper.ScrapedSet, error) {
+	f.cancel()
+	return nil, ctx.Err()
+}
+
+// A run cut short by its context must still be recorded as failed, not
+// left "running" until report decides hours later that it is stuck.
+func TestRun_CancelledRunIsRecordedAsFailed(t *testing.T) {
+	db := newFakeStore()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sc := &cancelFetchScraper{cancel: cancel}
+
+	err := Run(ctx, db, store.Shop{ID: 1, Slug: "fake"}, sc, discardLogger(), Options{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if r := db.runs[1]; r.status != "failed" || r.err == "" {
 		t.Errorf("run record = %+v, want status=failed with error message", r)
 	}
 }
