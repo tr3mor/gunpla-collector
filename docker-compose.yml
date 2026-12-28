@@ -9,10 +9,15 @@ services:
       # Set in .env to restrict to specific shops, e.g.
       # GUNPLA_SHOPS=geeksheaven,gundamstore. Empty means "all" (see README).
       GUNPLA_SHOPS: ${GUNPLA_SHOPS:-}
-      # Last-resort USD->EUR rate for `collect`: today's rate is fetched
+      # Last-resort DKK->EUR rate for `collect`: today's rate is fetched
       # per run, then the previous run's rate is reused; this applies only
       # when neither is available.
-      GUNPLA_USD_EUR_RATE: "${GUNPLA_USD_EUR_RATE:-}"
+      GUNPLA_DKK_EUR_RATE: "${GUNPLA_DKK_EUR_RATE:-}"
+      # Whole-run time limit, e.g. 90m (default 60m collect / 5m report).
+      GUNPLA_RUN_TIMEOUT: "${GUNPLA_RUN_TIMEOUT:-}"
+      # GUNPLA_FORCE is deliberately not passed through: set here it would
+      # disable the sanity guard on every daily run. Use it once instead:
+      #   docker compose exec -e GUNPLA_FORCE=1 gunpla-collector gunpla-collector collect
     volumes:
       - gunpla-data:/data
 

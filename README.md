@@ -66,8 +66,8 @@ cp .env.example .env   # fill in your bot token + chat id
 docker compose up -d
 ```
 
-This runs `collect` at 18:00 and `report` at 18:15 daily (Europe/Amsterdam)
-via cron inside the container, and serves the search UI at
+This runs `collect` at 18:00 daily (Europe/Amsterdam) via cron inside the
+container, then `report` as soon as it finishes, and serves the search UI at
 `http://localhost:8080` (`GUNPLA_UI_PORT` to change). Set
 `GUNPLA_IMAGE_TAG` to pin a [release](https://github.com/tr3mor/gunpla-collector/releases).
 
