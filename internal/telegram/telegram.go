@@ -45,17 +45,39 @@ type sendMessageResponse struct {
 }
 
 // SendMessage sends one message. On a 429 with a retry_after hint, it
-// waits that long and retries exactly once before giving up.
+// waits that long and retries exactly once before giving up. Errors never
+// contain the bot token, so they are safe to log.
 func (c *Client) SendMessage(ctx context.Context, text string) error {
 	retryAfter, err := c.sendOnce(ctx, text)
 	if err == nil || retryAfter <= 0 {
-		return err
+		return c.redact(err)
 	}
 	if sleepErr := sleepCtx(ctx, time.Duration(retryAfter)*time.Second); sleepErr != nil {
 		return fmt.Errorf("waiting out Telegram rate limit: %w", sleepErr)
 	}
 	_, err = c.sendOnce(ctx, text)
-	return err
+	return c.redact(err)
+}
+
+// redactedError is an error whose text has the bot token removed. The
+// token is part of every request URL, and net/http puts that URL in its
+// errors ("Post \"https://api.telegram.org/bot<token>/sendMessage\": ..."),
+// which would otherwise end up in the logs.
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }
+
+// redact strips the bot token from err's text, keeping err wrapped so
+// errors.Is (e.g. context.DeadlineExceeded) still works.
+func (c *Client) redact(err error) error {
+	if err == nil || c.token == "" || !strings.Contains(err.Error(), c.token) {
+		return err
+	}
+	return &redactedError{msg: strings.ReplaceAll(err.Error(), c.token, "<redacted>"), err: err}
 }
 
 // sendOnce performs a single sendMessage call, returning the retry_after
