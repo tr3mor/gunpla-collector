@@ -42,7 +42,7 @@ snapshot atomically (`store.ApplyRun`), keeping full price history.
 
 A run returning under half the previous run's set count is refused, treated
 as a broken scraper rather than a mass removal. Use `--force` (or
-`GUNPLA_FORCE=1`, handy from `docker compose exec`) only after confirming by
+`docker compose exec -e GUNPLA_FORCE=1 ...`) only after confirming by
 hand that a shop genuinely shrank its catalog.
 
 `collect` runs `match` as its last step so `report` and the UI always see
@@ -232,6 +232,8 @@ Flags accept `--name=value`, `--name value`, and single-dash `-name`.
 Cron runs inside the `gunpla-collector` container (busybox `crond` as PID 1;
 see `crontab` and `docker-entrypoint.sh`). The Europe/Amsterdam timezone is
 baked into the image, so schedules stay correct across the CET/CEST switch.
+`report` runs in the same cron job as `collect`, right after it, so it
+never misses a collect that runs long.
 The SQLite file lives on the `gunpla-data` named volume so it survives
 rebuilds.
 

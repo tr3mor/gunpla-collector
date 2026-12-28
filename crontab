@@ -1,7 +1,7 @@
 # Runs inside the container as PID 1's crond (see docker-entrypoint.sh).
 # Times are Europe/Amsterdam local time (baked into the image in the
-# Dockerfile), so this stays 18:00/18:15 local across the CET/CEST switch.
-# collect first, then report a few minutes later so it never races an
-# in-progress collect run.
-0 18 * * * . /etc/gunpla.env && /usr/local/bin/gunpla-collector collect >> /proc/1/fd/1 2>&1
-15 18 * * * . /etc/gunpla.env && /usr/local/bin/gunpla-collector report >> /proc/1/fd/1 2>&1
+# Dockerfile), so this stays 18:00 local across the CET/CEST switch.
+# report runs right after collect finishes, in the same job, so it always
+# sees that day's run however long collect takes. It runs even when collect
+# fails, since that is when report sends its failure warning.
+0 18 * * * . /etc/gunpla.env && { /usr/local/bin/gunpla-collector collect; /usr/local/bin/gunpla-collector report; } >> /proc/1/fd/1 2>&1

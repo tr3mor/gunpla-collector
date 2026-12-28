@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -181,5 +182,51 @@ func TestSendMessage_UsesHTMLParseMode(t *testing.T) {
 	}
 	if gotParseMode != "HTML" {
 		t.Errorf("parse_mode = %q, want HTML", gotParseMode)
+	}
+}
+
+// net/http errors quote the request URL, which carries the bot token; the
+// error SendMessage returns (and the caller logs) must not.
+func TestSendMessage_ErrorDoesNotLeakToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	srv.Close() // connection refused: the error comes from the HTTP client
+
+	const token = "123456789:SECRETsecretSECRET"
+	c := NewClient(token, "chat")
+	c.apiBase = srv.URL
+
+	err := c.SendMessage(context.Background(), "hello")
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Errorf("error leaks the bot token: %v", err)
+	}
+	if !strings.Contains(err.Error(), "<redacted>") {
+		t.Errorf("error = %v, want the URL kept with the token redacted", err)
+	}
+}
+
+// Redacting keeps the cause reachable, so callers can still tell a
+// timeout apart.
+func TestSendMessage_RedactedErrorKeepsCause(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release // hold the request until the client has given up
+	}))
+	defer srv.Close()
+	defer close(release) // runs first, so Close isn't left waiting on the handler
+
+	c := NewClient("123456789:SECRETsecretSECRET", "chat")
+	c.apiBase = srv.URL
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	err := c.SendMessage(ctx, "hello")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("errors.Is(err, DeadlineExceeded) = false for %v", err)
+	}
+	if strings.Contains(err.Error(), "SECRETsecretSECRET") {
+		t.Errorf("error leaks the bot token: %v", err)
 	}
 }
